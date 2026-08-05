@@ -1,0 +1,41 @@
+{
+    "author": "vision9074",
+    "dependencies": {
+        "@rebble/clay": "^1.0.4"
+    },
+    "keywords": [
+        "pebble-app"
+    ],
+    "name": "retroscope",
+    "pebble": {
+        "capabilities": [
+            "configurable",
+            "health",
+            "location"
+        ],
+        "displayName": "Retroscope",
+        "enableMultiJS": true,
+        "messageKeys": [
+            "Colorway",
+            "TopWidget",
+            "LeftWidget",
+            "RightWidget",
+            "DateFormat",
+            "TempUnits",
+            "WeatherTemp"
+        ],
+        "projectType": "native",
+        "resources": {
+            "media": []
+        },
+        "sdkVersion": "3",
+        "targetPlatforms": [
+            "emery"
+        ],
+        "uuid": "2184ecfc-f659-44c6-a661-70488cf33f00",
+        "watchapp": {
+            "watchface": true
+        }
+    },
+    "version": "1.0.0"
+}
