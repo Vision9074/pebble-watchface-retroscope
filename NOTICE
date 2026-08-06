@@ -1,0 +1,63 @@
+Retroscope
+==========
+
+An unofficial Pebble watchface inspired by the Xeric Retroscope Jump Hour
+Retrograde.
+
+
+Attribution and non-affiliation
+-------------------------------
+
+This project is not affiliated with, sponsored by, endorsed by, or produced by
+Xeric Watches. It is an independent, non-commercial homage made by an admirer
+of the watch.
+
+"Xeric" and "Retroscope" are trademarks of Xeric Watches. They appear in this
+project's name, documentation and settings screen only to identify the watch
+this face imitates and the models each colourway is drawn from. That is
+nominative use: no claim of ownership in those marks is made or implied, and no
+suggestion of any commercial relationship is intended.
+
+The design of the original watch - the jump hour aperture, the retrograde
+minute track, the capsule and its guilloche, the dial furniture - is the
+creative work of Xeric Watches. This watchface is an interpretation of that
+design for a 200x228 pixel smartwatch display, not a copy of any Xeric artwork.
+
+
+What is and is not reproduced
+-----------------------------
+
+No Xeric logo, wordmark, artwork, photograph, font, or other asset is included
+in this project. Deliberately so: the watchface ships no image or font
+resources at all. Every element on screen - the capsule, the guilloche, the
+minute track, the numerals, the hand, the aperture - is drawn at runtime from
+geometric primitives in src/c/dial.c.
+
+Where the Xeric mark sits on the real dial, this watchface shows a wearer-
+selected complication instead. The mark is not drawn.
+
+The colourway names in src/c/colorways.c and the settings screen refer to
+Xeric's own model names so wearers can recognise which dial they are choosing.
+The colour values themselves were sampled off the publicly published product
+photographs and quantised to the Pebble 64-colour display; they are
+approximations, not Xeric's specifications.
+
+
+Author
+------
+
+Retroscope watchface by vision9074.
+
+The author asserts no copyright over this source code. This attribution is
+here to say who wrote it, nothing more. It does not extend to the design of the
+Xeric Retroscope Jump Hour Retrograde, or to any Xeric trademark.
+
+
+A note on scope
+---------------
+
+This notice records attribution and disclaims affiliation. It is not legal
+advice, and it does not by itself resolve every question a rights holder might
+raise - trade dress and design rights in a watch dial are their own matter,
+separate from copyright in this code. If this watchface is ever published or
+distributed beyond personal use, that is worth checking properly.
