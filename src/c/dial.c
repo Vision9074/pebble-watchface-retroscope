@@ -1,38 +1,26 @@
 // Renders the Retroscope dial.
 //
-// An interpretation of the Xeric Retroscope Jump Hour Retrograde dial, not a
-// copy of it: every element here is drawn from primitives, and the project
-// ships no image or font resources at all. The Xeric mark is not drawn - a
-// wearer-chosen complication occupies its place. See NOTICE.
+// Drawn entirely from primitives; the project ships no image or font resources.
+// The Xeric mark is not drawn - a complication occupies its place. See NOTICE.
 //
-// The whole face is built on two centres a fixed distance apart on the vertical
-// axis. Everything with a curve in it - the capsule outline, the guilloche
-// inside it, the minute track, the jump hour aperture - is a stadium or a
-// circle about one of those two points, which is why the dial reads as one
-// nested set of shapes rather than a collection of rings.
+// Every curve on the face - capsule outline, guilloche, minute track, jump hour
+// aperture - is a stadium or circle about one of two centres on the vertical
+// axis.
 //
-// The minute hand pivots seven units below the upper centre, which is what
-// makes the scale interesting: the track is a stadium but the hand turns about
-// a point that is not its centre, so the distance from the pivot out to the
-// ticks changes as the hand sweeps. The tick endpoints are worked out once in
-// dial_layout by intersecting each minute's ray with the two stadium curves.
+// The hand pivots below the upper centre, not on it, so the distance from pivot
+// to track varies as it sweeps: shortest at the flanks, longest at the top.
+// Tick endpoints are found once in dial_layout by intersecting each minute's
+// ray with the two stadium curves, then cached.
 
 #include "dial.h"
 
-// The design is written in 200x228 units, which is exactly Emery, and scaled
-// by the tighter axis so a different screen keeps the proportions.
+// Design units are 200x228, exactly Emery. Scaled by the tighter axis to keep
+// proportions on other screens.
 #define U_W 200
 #define U_H 228
 
-// Everything is 1.1x the sizes taken straight off the product photographs. The
-// dial there is square, this screen is not, and drawn true to scale it left a
-// fifteen pixel letterbox top and bottom plus a strip either side of the 10 and
-// 50 labels. One uniform 1.1 absorbs both: the scale numerals still fit between
-// the screen edge and their own ticks, the 30 sits three pixels off the top the
-// way it sits at the top of the real dial, and because it is uniform every
-// circle stays a circle and every internal proportion is untouched - the gap
-// between the hub and the aperture, for one, is still exactly what it measures
-// on the watch.
+// Proportions measured off product photographs, enlarged by a uniform 1.1 to
+// fill a screen taller than the square original.
 #define U_CX 100
 #define U_TOP_Y 96          // upper centre: capsule top, guilloche, minute track
 #define U_BOT_Y 165         // lower centre: capsule bottom and the aperture
@@ -51,26 +39,16 @@
 #define U_BT_Y 220
 #define U_BT_R 7
 
-// The real guilloche runs at about a unit and a half between lines. That is
-// under a pixel here and would only alias, so it is opened out to the tightest
-// spacing 200 pixels can actually hold.
+// Widest spacing that avoids aliasing; the real guilloche is sub-pixel here.
 #define U_GUIL_STEP 3
 
-// Zero minutes sits at the lower left and sixty at the lower right, 240 degrees
-// apart, so a minute is four degrees. Measured off the dial the sweep is 240.3
-// degrees; four degrees a minute is that to within a third of a degree and
-// keeps the arithmetic exact.
+// Minute 0 at lower left, 60 at lower right. Measured sweep is 240.3 degrees;
+// 240 keeps the arithmetic exact at 4 degrees a minute.
 #define ANG_START (-120)
 #define ANG_PER_MIN 4
 
-// Scale labels, in design units. They are not on a common radius - the real
-// dial pushes each one out into the space it has, which is why 00 and 60 sit
-// lower than the track alone would put them.
-//
-// 00, 10, 50 and 60 sit a little further in than the 1.1 scale alone would put
-// them. At 24 point a two digit box is half as wide again as it was, and out at
-// the strict positions it ran off the screen; pulling them in keeps a clear gap
-// to the outer end of their own ticks, which is the edge that matters.
+// Scale labels, in design units. Not on a common radius - each sits where the
+// dial has room. The outer four are held in to keep a two digit box on screen.
 static const struct { const char *s; int x, y; } LABELS[] = {
   { "00",  15, 162 }, { "10",  15,  97 }, { "20",  33,  36 },
   { "30", 100,  12 },
@@ -78,14 +56,8 @@ static const struct { const char *s; int x, y; } LABELS[] = {
 };
 #define LABEL_COUNT 7
 
-// Complications take the largest of these that fits their slot, so a short
-// reading like "72%" is set as large as a long one like "Wed 24".
-//
-// Every slot starts at 24 rather than 28. In the bottom two a 28 point box
-// runs into the shoulder of the capsule; in the top one it fits, but the mark
-// it stands in for is only about fifteen pixels tall and a reading twice that
-// size stops looking like part of the dial and starts looking like a label
-// dropped on top of it.
+// Complications use the largest size that fits their slot. All slots start at
+// 24; 28 fouls the capsule shoulder and overpowers the dial.
 #define SLOT_FONT_COUNT 4
 static const char *SLOT_FONT_KEYS[SLOT_FONT_COUNT] = {
   FONT_KEY_GOTHIC_28_BOLD,
@@ -95,7 +67,7 @@ static const char *SLOT_FONT_KEYS[SLOT_FONT_COUNT] = {
 };
 
 static struct {
-  int ox, oy;                    // centring offset for a screen that is not 200x228
+  int ox, oy;                    // centring offset on screens that are not 200x228
   GPoint pivot, top_c, bot_c;
   int caps_out, caps_in;
   int ap_ring, ap_win, hub, hand, tail;
@@ -131,12 +103,11 @@ static int isqrt(int v) {
   return x;
 }
 
-// How far from the pivot the stadium of radius r sits, along `angle`.
+// Distance from the pivot to the stadium of radius r along `angle`.
 //
-// The stadium's flanks are vertical at CX +/- r and its upper cap is an arc of
-// radius r about the upper centre, which is `e` above the pivot. A ray leaving
-// the pivot meets one or the other; it never reaches the lower cap, because the
-// scale stops 60 degrees short of straight down.
+// Flanks are vertical at CX +/- r; the upper cap is an arc of radius r about
+// the upper centre, `e` above the pivot. A ray hits one or the other - never
+// the lower cap, since the scale stops 60 degrees short of straight down.
 static int stadium_hit(int r, int e, int32_t angle) {
   const int32_t s = sin_lookup(angle);
   const int32_t c = cos_lookup(angle);
@@ -144,13 +115,12 @@ static int stadium_hit(int r, int e, int32_t angle) {
 
   if (as > TRIG_MAX_RATIO / 8) {
     const int t = (r * TRIG_MAX_RATIO) / as;
-    // The flank is the answer as long as the crossing is at or below the centre
-    // the cap is struck from; above that the ray has left the straight part.
+    // Flank hit, provided the crossing is at or below the cap's centre.
     if ((int64_t)t * c <= (int64_t)e * TRIG_MAX_RATIO)
       return t;
   }
 
-  // Cap: |P + t.d - T| = r, and P - T is (0, e), so
+  // Cap: |P + t.d - T| = r with P - T = (0, e), so
   // t^2 - 2.e.cos.t + e^2 - r^2 = 0.
   const int ec = (int)(((int64_t)e * c) / TRIG_MAX_RATIO);
   return ec + isqrt(ec * ec - e * e + r * r);
@@ -190,8 +160,7 @@ void dial_layout(GRect bounds) {
   L.bt_c = GPoint(cx, L.oy + scale_unit(U_BT_Y, bounds));
   L.bt_r = scale_unit(U_BT_R, bounds);
 
-  // Both ends of all 61 ticks, worked out once: only the colours change between
-  // redraws, and the intersections are the one genuinely expensive thing here.
+  // Cache both ends of all 61 ticks; only their colours change between redraws.
   const int e = L.pivot.y - L.top_c.y;
   const int r_in = scale_unit(U_TICK_IN, bounds);
   const int r_out = scale_unit(U_TICK_OUT, bounds);
@@ -205,20 +174,15 @@ void dial_layout(GRect bounds) {
     L.label[i] = GPoint(L.ox + scale_unit(LABELS[i].x, bounds),
                         L.oy + scale_unit(LABELS[i].y, bounds));
 
-  // The maker's mark is not drawn; its place inside the capsule carries a
-  // reading instead. The other two sit in the bottom corners, outside the
-  // capsule, where the real dial has nothing at all and the hand cannot reach:
-  // at zero and sixty minutes the tip only comes down as far as y = 148.
+  // Complication slots: the maker's mark position inside the capsule, and the
+  // two bottom corners, which the hand never reaches.
   L.top_slot = GPoint(cx, L.oy + scale_unit(82, bounds));
   L.left_slot = GPoint(L.ox + scale_unit(30, bounds), L.oy + scale_unit(202, bounds));
   L.right_slot = GPoint(L.ox + scale_unit(170, bounds), L.oy + scale_unit(202, bounds));
   L.top_w = scale_unit(68, bounds);
   L.bot_w = scale_unit(56, bounds);
 
-  // 24 rather than 18 for the scale. It is the next rung Pebble offers - there
-  // is nothing in between - and it is what the 1.1 scale buys: at the old size
-  // the numerals were the smallest thing on a dial whose whole job is to be
-  // read at a glance. The jump hour has the aperture to itself and goes to 28.
+  // 24 is the largest scale size that clears the screen edge and its own ticks.
   L.label_font = fonts_get_system_font(FONT_KEY_GOTHIC_24_BOLD);
   L.hour_font = fonts_get_system_font(FONT_KEY_GOTHIC_28_BOLD);
 
@@ -230,14 +194,11 @@ static GColor hex(uint32_t rgb) {
   return GColorFromHEX(rgb);
 }
 
-// Pebble draws text from the top of a box whose height is the font's line
-// height, and a digit's ink sits low in that box - there is more room above the
-// cap than below the baseline. Centring the box therefore leaves the digits
-// sitting low, which is what made the hour look off centre in its aperture.
+// Centres text on its ink rather than its box.
 //
-// There is no API for cap metrics, so the correction is measured: at 24 point
-// the ink came out 2.5 pixels below the centre of its box. height/8 matches
-// that and stays within a pixel at the other sizes used here.
+// Pebble draws from the top of a box sized to the font's line height, and digit
+// ink sits low in that box. The SDK exposes no cap metrics; height/8 is an
+// empirical correction, accurate to within a pixel at the sizes used here.
 static void text_centered(GContext *ctx, const char *s, GFont font,
                           GPoint center, int width, int height) {
   const GRect box = GRect(center.x - width / 2,
@@ -247,15 +208,13 @@ static void text_centered(GContext *ctx, const char *s, GFont font,
                      GTextAlignmentCenter, NULL);
 }
 
-// One nested outline of the capsule: a rectangle whose ends are fully rounded,
-// struck about the segment joining the two centres.
+// One capsule outline: a round rect about the segment joining the two centres.
 static void stadium(GContext *ctx, int r) {
   graphics_draw_round_rect(ctx,
       GRect(L.top_c.x - r, L.top_c.y - r, r * 2, (L.bot_c.y - L.top_c.y) + r * 2), r);
 }
 
-// Sets the reading at the largest size that still fits, so every complication
-// fills its slot rather than leaving short values looking lost.
+// Draws a reading at the largest size that fits its slot.
 static void draw_widget(GContext *ctx, const char *s, GColor color,
                         GPoint slot, int width, int from) {
   if (!s || s[0] == '\0')
@@ -268,8 +227,7 @@ static void draw_widget(GContext *ctx, const char *s, GColor color,
         s, L.slot_fonts[i], GRect(0, 0, 200, 60),
         GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter);
 
-    // The smallest font is used whether it fits or not; there is nothing below
-    // it, and a slightly wide reading beats no reading.
+    // Smallest size is used whether it fits or not.
     if (size.w <= width || i == SLOT_FONT_COUNT - 1) {
       text_centered(ctx, s, L.slot_fonts[i], slot, width + 16, size.h);
       return;
@@ -283,8 +241,7 @@ void dial_draw(GContext *ctx, GRect bounds, const DialState *st) {
 
   graphics_context_set_antialiased(ctx, true);
 
-  // The dial runs to the screen border, so the face sits flush inside the
-  // watch's own bezel rather than inside a painted one.
+  // Dial bleeds to the screen border; no case edge is drawn.
   graphics_context_set_fill_color(ctx, hex(cw->dial));
   graphics_fill_rect(ctx, bounds, 0, GCornerNone);
 
@@ -293,9 +250,7 @@ void dial_draw(GContext *ctx, GRect bounds, const DialState *st) {
   for (int r = L.guil_first; r > L.guil_step; r -= L.guil_step)
     stadium(ctx, r);
 
-  // Each outline is two passes rather than a wider stroke: draw_round_rect
-  // takes no stroke width, so the second one a pixel in gives the weight the
-  // printed lines have.
+  // Two passes a pixel apart; draw_round_rect ignores stroke width.
   graphics_context_set_stroke_color(ctx, hex(cw->caps_out));
   stadium(ctx, L.caps_out);
   stadium(ctx, L.caps_out - 1);
@@ -303,8 +258,8 @@ void dial_draw(GContext *ctx, GRect bounds, const DialState *st) {
   stadium(ctx, L.caps_in);
   stadium(ctx, L.caps_in - 1);
 
-  // Minute track. Every fifth tick is drawn heavier, and on three of the dials
-  // in the range it is a different colour as well.
+  // Minute track; every fifth tick is heavier, and on some dials a different
+  // colour.
   for (int m = 0; m <= 60; m++) {
     const bool major = (m % 5) == 0;
     graphics_context_set_stroke_color(ctx, hex(major ? cw->tick_major : cw->tick_minor));
@@ -316,9 +271,7 @@ void dial_draw(GContext *ctx, GRect bounds, const DialState *st) {
   for (int i = 0; i < LABEL_COUNT; i++)
     text_centered(ctx, LABELS[i].s, L.label_font, L.label[i], 44, 24);
 
-  // Jump hour. The disc carries the hour and steps round on the hour; the
-  // aperture is a countersunk port in the lower half of the capsule, on the
-  // same centre its bottom is struck from.
+  // Jump hour, in a countersunk port on the capsule's lower centre.
   char hour[4];
   if (clock_is_24h_style()) {
     snprintf(hour, sizeof(hour), "%02d", st->now->tm_hour);
@@ -330,10 +283,7 @@ void dial_draw(GContext *ctx, GRect bounds, const DialState *st) {
   }
   graphics_context_set_fill_color(ctx, hex(cw->ap_ring));
   graphics_fill_circle(ctx, L.bot_c, L.ap_ring);
-  // A rim in the capsule's own line colour. On the watch the port's edge is a
-  // shadow under a polished chamfer; without something standing in for it the
-  // steel surround and the disc are two flat tones and the aperture stops
-  // reading as a hole at all.
+  // Rim stands in for the chamfer's shadow; without it the port reads flat.
   graphics_context_set_fill_color(ctx, hex(cw->caps_out));
   graphics_fill_circle(ctx, L.bot_c, L.ap_win + 2);
   graphics_context_set_fill_color(ctx, hex(cw->disc));
@@ -358,14 +308,9 @@ void dial_draw(GContext *ctx, GRect bounds, const DialState *st) {
         GPoint(L.bt_c.x - d, L.bt_c.y - d), GPoint(L.bt_c.x + d, L.bt_c.y + d));
   }
 
-  // The retrograde hand: a plain parallel baton with a short counterweight, in
-  // one flat colour. Nothing on these hands tapers and there is no lume stripe
-  // - that is the Timeline's hand, not this one.
-  //
-  // Its length is fixed while the track's distance from the pivot is not, so
-  // the tip overshoots the ticks at the sides and only just enters them at the
-  // top. That is what the real hand does, and it is the clearest sign that the
-  // scale is a stadium rather than an arc.
+  // Retrograde hand: parallel baton with a short counterweight, no taper. Its
+  // fixed length overshoots the ticks at the flanks and just meets them at the
+  // top, as on the watch.
   const int32_t angle = minute_angle(minutes);
   graphics_context_set_stroke_color(ctx, hex(cw->hand));
   graphics_context_set_stroke_width(ctx, 5);
@@ -374,9 +319,7 @@ void dial_draw(GContext *ctx, GRect bounds, const DialState *st) {
   graphics_context_set_fill_color(ctx, hex(cw->hub));
   graphics_fill_circle(ctx, L.pivot, L.hub);
 
-  // Last, because this slot is the one place on the dial the hand sweeps over.
-  // The real watch has its mark painted under the hand; a reading has to stay
-  // readable, so here the hand passes behind it.
+  // Drawn last: the hand sweeps over this slot and must not obscure it.
   draw_widget(ctx, st->top_text,
               st->top_highlight ? hex(cw->hand) : hex(cw->info), L.top_slot, L.top_w, 1);
 }

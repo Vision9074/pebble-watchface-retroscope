@@ -1,9 +1,6 @@
-// The three selectable complications.
+// Complication readings.
 //
-// Each renders as one short string. The slots are the pockets the real dial
-// leaves empty - the space its logo occupies, and the two bottom corners
-// outside the capsule - so nothing here should produce more than about six
-// characters.
+// Each renders as one short string; slots fit about six characters.
 
 #pragma once
 
@@ -30,7 +27,6 @@ typedef enum {
   DateWday         // Tue
 } DateFormat;
 
-// Everything a complication might need to render itself.
 typedef struct {
   struct tm *now;
   DateFormat date_format;

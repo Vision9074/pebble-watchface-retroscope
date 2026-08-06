@@ -9,9 +9,9 @@
     "name": "retroscope",
     "pebble": {
         "capabilities": [
+            "location",
             "configurable",
-            "health",
-            "location"
+            "health"
         ],
         "displayName": "Retroscope",
         "enableMultiJS": true,
@@ -22,7 +22,8 @@
             "RightWidget",
             "DateFormat",
             "TempUnits",
-            "WeatherTemp"
+            "WeatherTemp",
+            "WeatherLocation"
         ],
         "projectType": "native",
         "resources": {
@@ -37,5 +38,5 @@
             "watchface": true
         }
     },
-    "version": "1.0.0"
+    "version": "1.0.1"
 }

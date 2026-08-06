@@ -46,8 +46,7 @@ static void format_date(const WidgetState *st, char *out, size_t size) {
   }
 }
 
-// No am/pm marker: it will not fit beside the digits, and the dial itself does
-// not distinguish morning from evening either.
+// No am/pm marker; it does not fit beside the digits.
 static void format_time(const WidgetState *st, char *out, size_t size) {
   const struct tm *t = st->now;
   if (clock_is_24h_style()) {
@@ -60,8 +59,7 @@ static void format_time(const WidgetState *st, char *out, size_t size) {
   }
 }
 
-// Five figures will not fit, so anything over 999 steps is abbreviated:
-// 7240 reads as "7.2k" and 12400 as "12k".
+// Abbreviated above 999: 7240 becomes "7.2k", 12400 becomes "12k".
 static void format_steps(int n, char *out, size_t size) {
   if (n < 1000)
     snprintf(out, size, "%d", n);

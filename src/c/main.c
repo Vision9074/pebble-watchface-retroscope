@@ -4,10 +4,8 @@
 // Not affiliated with or endorsed by Xeric Watches. No Xeric logo or artwork is
 // reproduced. Watchface by vision9074. See NOTICE.
 //
-// Written in C rather than Alloy: a dial with a colourway table and three
-// complications does not fit in Alloy's JavaScript heap, which aborts at
-// startup with "memory full" and cannot be enlarged from a mod's manifest.
-// See README.md.
+// Written in C; this dial exceeds the JavaScript heap Alloy allows. See
+// README.md.
 
 #include <pebble.h>
 
@@ -17,7 +15,7 @@
 
 #define SETTINGS_VERSION 1
 
-// Persisted under one key so a settings change is a single read and write.
+// Persisted under a single key.
 typedef struct {
   int version;
   char colorway[16];
@@ -31,8 +29,7 @@ typedef struct {
 
 #define PERSIST_KEY_SETTINGS 1
 
-// The monitor only samples on demand, so the heart rate complication asks for
-// a reading a minute while it is on screen and lets it idle otherwise.
+// Heart rate sample interval, seconds. Zero when no slot shows heart rate.
 #define HRM_PERIOD 60
 
 static Window *s_window;
@@ -58,8 +55,7 @@ static void settings_load(void) {
   if (persist_exists(PERSIST_KEY_SETTINGS)) {
     Settings stored;
     const int read = persist_read_data(PERSIST_KEY_SETTINGS, &stored, sizeof(stored));
-    // Only trust a record written by this version; anything else keeps the
-    // defaults rather than reinterpreting a differently shaped struct.
+    // Reject records of any other size or version; defaults apply instead.
     if (read == (int)sizeof(stored) && stored.version == SETTINGS_VERSION)
       s_settings = stored;
   }
@@ -102,8 +98,8 @@ static void read_health(void) {
       & HealthServiceAccessibilityMaskAvailable)
     s_steps = (int)health_service_sum_today(HealthMetricStepCount);
 
-  // Peeked rather than availability-checked: the mask for an instantaneous
-  // metric is unreliable, and a zero reading already means "no sample yet".
+  // Peeked, not availability-checked; the mask is unreliable for instantaneous
+  // metrics and zero already means "no sample yet".
   s_heart = (int)health_service_peek_current_value(HealthMetricHeartRateBPM);
 #endif
 }
@@ -141,8 +137,7 @@ static void layer_update(Layer *layer, GContext *ctx) {
     .top_text = top,
     .left_text = left,
     .right_text = right,
-    // Charging is worth calling out, so a battery complication switches to the
-    // hand's colour while the watch is on the charger.
+    // A battery slot takes the hand's colour while charging.
     .top_highlight = battery.is_charging && s_settings.top == WidgetBattery,
     .left_highlight = battery.is_charging && s_settings.left == WidgetBattery,
     .right_highlight = battery.is_charging && s_settings.right == WidgetBattery
@@ -151,9 +146,8 @@ static void layer_update(Layer *layer, GContext *ctx) {
   dial_draw(ctx, bounds, &state);
 }
 
-// The services are subscribed after the window is pushed, so the layer always
-// exists by the time a handler runs - but the guard keeps that from being a
-// standing assumption, and covers layer_create having failed.
+// Guarded against a failed layer_create; services subscribe after the window is
+// pushed, so the layer normally exists by the time a handler runs.
 static void redraw(void) {
   if (s_layer)
     layer_mark_dirty(s_layer);
@@ -190,7 +184,10 @@ static void inbox_received(DictionaryIterator *iter, void *context) {
   if ((t = dict_find(iter, MESSAGE_KEY_DateFormat)))
     s_settings.date_format = date_format_from_string(t->value->cstring);
 
-  // Pushed by the phone rather than chosen here.
+  // WeatherLocation is also in this dictionary; the phone resolves it, so the
+  // watch ignores it.
+
+  // Pushed by the phone, not chosen here.
   if ((t = dict_find(iter, MESSAGE_KEY_WeatherTemp))) {
     s_settings.temp = t->value->int32;
     s_settings.temp_valid = true;
@@ -237,7 +234,9 @@ static void init(void) {
   });
 
   app_message_register_inbox_received(inbox_received);
-  app_message_open(256, 64);
+  // Clay sends all settings in one dictionary, including the free-text weather
+  // location. Oversized messages are dropped silently, so this is generous.
+  app_message_open(512, 64);
 }
 
 static void deinit(void) {

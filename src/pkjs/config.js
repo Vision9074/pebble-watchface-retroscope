@@ -1,7 +1,5 @@
-// Settings page for Retroscope, an unofficial watchface inspired by the Xeric
-// Retroscope Jump Hour Retrograde. Not affiliated with or endorsed by Xeric
-// Watches; the colourway names identify the models each dial is drawn from.
-// Watchface by vision9074. See NOTICE.
+// Clay settings page. Not affiliated with or endorsed by Xeric Watches;
+// colorway names identify the models each dial is drawn from. See NOTICE.
 
 var WIDGET_OPTIONS = [
     { label: "Time", value: "time" },
@@ -30,7 +28,6 @@ module.exports = [
                 messageKey: "Colorway",
                 defaultValue: "silver",
                 label: "Colorway",
-                description: "Silver covers both Silver Blue and Silver Black — the same dial, sold on two straps.",
                 options: [
                     { label: "Black Orange", value: "blackorange" },
                     { label: "Caution Yellow", value: "caution" },
@@ -50,10 +47,6 @@ module.exports = [
             {
                 type: "heading",
                 defaultValue: "Complications"
-            },
-            {
-                type: "text",
-                defaultValue: "Three readings, in the places the real dial leaves empty: where its maker's mark sits, and the two bottom corners."
             },
             {
                 type: "select",
@@ -98,11 +91,22 @@ module.exports = [
                 messageKey: "TempUnits",
                 defaultValue: "f",
                 label: "Temperature",
-                description: "Used when a complication is set to Weather. Readings come from Open-Meteo and need location access.",
+                description: "Used when a complication is set to Weather. Readings come from Open-Meteo, which needs no account.",
                 options: [
                     { label: "Fahrenheit", value: "f" },
                     { label: "Celsius", value: "c" }
                 ]
+            },
+            {
+                type: "input",
+                messageKey: "WeatherLocation",
+                defaultValue: "",
+                label: "Weather Location",
+                description: "Leave blank to use the phone's location. Otherwise enter a place name like Portland, Maine, a US ZIP code, or coordinates as 43.66,-70.26.",
+                attributes: {
+                    placeholder: "Phone location",
+                    maxlength: 64
+                }
             }
         ]
     },
