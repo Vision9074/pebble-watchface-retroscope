@@ -1,7 +1,13 @@
 # Retroscope
 
-An unofficial Pebble Time 2 watchface inspired by the [Xeric Retroscope Jump
+An unofficial Pebble watchface inspired by the [Xeric Retroscope Jump
 Hour Retrograde](https://www.xeric.com/collections/retroscope-jump-hour-retrograde-watches).
+
+Builds for the five rectangular platforms: **emery** (Pebble Time 2, 200×228,
+colour), **basalt** (Pebble Time, 144×168, colour), and **aplite**, **diorite**
+and **flint** (144×168, black and white). The round platforms — chalk and
+gabbro — are not supported; the dial is built on a vertical axis with the
+capsule running nearly the full height, and it does not survive a circle.
 
 > Not affiliated with, endorsed by, or produced by Xeric Watches. "Xeric" and
 > "Retroscope" are their trademarks, used here only to identify the watch this
@@ -51,6 +57,36 @@ of a box sized to the font's line height, and a digit's ink sits low in that box
 so centring the box leaves the digits low — most visibly the hour in its
 aperture. There is no API for cap metrics, so the correction is measured off the
 emulator.
+
+## The 144×168 screens
+
+Geometry scales itself — the dial draws at 0.72 and every proportion holds — but
+three things do not scale on their own:
+
+- **Type.** Font sizes are fixed rungs, so the small screens drop one: the scale
+  numerals go 24 → 18, the jump hour 28 → 18, and the complication ladder starts
+  at 18 rather than 24. The trigger is the computed scale, not a hardcoded width.
+- **Stroke widths.** `graphics_context_set_stroke_width` honours only *odd*
+  widths — an even value is stored but drawn a pixel narrower. Scaling the
+  fifth-minute ticks from 3 gives 2, which would silently draw as 1 and make
+  them indistinguishable from the minute ticks, so scaled widths are rounded up
+  to the next odd number.
+- **Guilloche pitch.** Scaling 3 gives 2, at which the nested outlines alias into
+  a flat block instead of reading as texture. The spacing opens back up to 3
+  rather than scaling down.
+
+## Black and white
+
+Aplite, diorite and flint are 1-bit. There is no mid tone, so the palette is
+collapsed in `colorway_resolve`: each colourway becomes two tones, dark-on-light
+or light-on-dark, chosen by the luminance of its own dial. A dark colourway like
+Black Orange or Navy stays dark; Silver and Mint Ruby stay light.
+
+The guilloche is **omitted** on those platforms rather than drawn — it only
+exists as a mid tone against the dial, and at full contrast it is stripes.
+
+Aplite additionally has no health sensor, so Steps and Heart Rate read `--`
+there. Diorite and flint have health and behave as Emery does.
 
 The hand's length is fixed while that distance is not, so the tip overshoots the
 ticks at the sides and only just enters them at the top. The real hand does the
