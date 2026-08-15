@@ -68,6 +68,44 @@ const Colorway COLORWAYS[COLORWAY_COUNT] = {
     .hand = 0xFFFFFF, .hub = 0x000000, .info = 0x000000 }
 };
 
+#if defined(PBL_BW)
+static bool dial_is_dark(uint32_t rgb) {
+  const int r = (rgb >> 16) & 0xFF;
+  const int g = (rgb >> 8) & 0xFF;
+  const int b = rgb & 0xFF;
+  return (r * 30 + g * 59 + b * 11) / 100 < 128;
+}
+#endif
+
+const Colorway *colorway_resolve(const Colorway *cw, Colorway *out) {
+#if defined(PBL_BW)
+  // One bit per pixel leaves no mid tones, so every marking goes to full
+  // contrast against a dial that is simply black or white. The guilloche and
+  // the steel aperture ring have no equivalent and are handled in dial.c.
+  const uint32_t bg = dial_is_dark(cw->dial) ? 0x000000 : 0xFFFFFF;
+  const uint32_t fg = dial_is_dark(cw->dial) ? 0xFFFFFF : 0x000000;
+
+  out->id = cw->id;
+  out->dial = bg;
+  out->guilloche = bg;
+  out->caps_out = fg;
+  out->caps_in = fg;
+  out->tick_major = fg;
+  out->tick_minor = fg;
+  out->numeral = fg;
+  out->ap_ring = fg;
+  out->disc = bg;
+  out->disc_text = fg;
+  out->hand = fg;
+  out->hub = fg;
+  out->info = fg;
+  return out;
+#else
+  (void)out;
+  return cw;
+#endif
+}
+
 const Colorway *colorway_find(const char *id) {
   if (id) {
     for (int i = 0; i < COLORWAY_COUNT; i++) {

@@ -37,3 +37,8 @@ extern const Colorway COLORWAYS[COLORWAY_COUNT];
 
 // Returns COLORWAY_DEFAULT for an unknown id.
 const Colorway *colorway_find(const char *id);
+
+// On colour screens this is the palette unchanged. On black and white it is
+// collapsed to two tones, keyed off the dial's own lightness so a dark colorway
+// stays dark. Writes through `out` and returns it.
+const Colorway *colorway_resolve(const Colorway *cw, Colorway *out);

@@ -81,6 +81,10 @@ static struct {
   GPoint top_slot, left_slot, right_slot;
   int top_w, bot_w;
 
+  int hand_w, tick_major_w;
+  int label_h, hour_h;
+  int slot_from;                 // first usable rung of SLOT_FONT_KEYS
+
   GFont label_font, hour_font;
   GFont slot_fonts[SLOT_FONT_COUNT];
 } L;
@@ -89,6 +93,15 @@ static int scale_unit(int v, GRect bounds) {
   const int by_w = v * bounds.size.w / U_W;
   const int by_h = v * bounds.size.h / U_H;
   return by_w < by_h ? by_w : by_h;
+}
+
+// graphics_context_set_stroke_width honours only odd widths - an even value is
+// stored but drawn one pixel narrower. Scaled widths are rounded up to the next
+// odd number so they never collapse into the width below.
+static int odd_width(int w, int min) {
+  if (w < min)
+    w = min;
+  return (w & 1) ? w : w + 1;
 }
 
 static int isqrt(int v) {
@@ -152,10 +165,15 @@ void dial_layout(GRect bounds) {
   L.hand = scale_unit(U_HAND, bounds);
   L.tail = scale_unit(U_TAIL, bounds);
 
-  L.guil_first = L.caps_in - scale_unit(U_GUIL_STEP, bounds);
+  // Below three pixels the nested outlines alias into a flat block rather than
+  // reading as texture, so the spacing opens up rather than scaling down.
   L.guil_step = scale_unit(U_GUIL_STEP, bounds);
-  if (L.guil_step < 1)
-    L.guil_step = 1;
+  if (L.guil_step < 3)
+    L.guil_step = 3;
+  L.guil_first = L.caps_in - L.guil_step;
+
+  L.hand_w = odd_width(scale_unit(5, bounds), 3);
+  L.tick_major_w = odd_width(scale_unit(3, bounds), 3);
 
   L.bt_c = GPoint(cx, L.oy + scale_unit(U_BT_Y, bounds));
   L.bt_r = scale_unit(U_BT_R, bounds);
@@ -182,9 +200,17 @@ void dial_layout(GRect bounds) {
   L.top_w = scale_unit(68, bounds);
   L.bot_w = scale_unit(56, bounds);
 
-  // 24 is the largest scale size that clears the screen edge and its own ticks.
-  L.label_font = fonts_get_system_font(FONT_KEY_GOTHIC_24_BOLD);
-  L.hour_font = fonts_get_system_font(FONT_KEY_GOTHIC_28_BOLD);
+  // Type does not scale with the dial, so a shrunken dial drops a rung. On
+  // Emery 24 is the largest scale size clearing the screen edge and its own
+  // ticks; the 144 px screens draw at 0.72, where 18 is the equivalent.
+  const bool small = scale_unit(U_W, bounds) * 10 < U_W * 9;
+  L.label_h = small ? 18 : 24;
+  L.hour_h = small ? 18 : 28;
+  L.slot_from = small ? 2 : 1;
+  L.label_font = fonts_get_system_font(
+      small ? FONT_KEY_GOTHIC_18_BOLD : FONT_KEY_GOTHIC_24_BOLD);
+  L.hour_font = fonts_get_system_font(
+      small ? FONT_KEY_GOTHIC_18_BOLD : FONT_KEY_GOTHIC_28_BOLD);
 
   for (int i = 0; i < SLOT_FONT_COUNT; i++)
     L.slot_fonts[i] = fonts_get_system_font(SLOT_FONT_KEYS[i]);
@@ -236,7 +262,8 @@ static void draw_widget(GContext *ctx, const char *s, GColor color,
 }
 
 void dial_draw(GContext *ctx, GRect bounds, const DialState *st) {
-  const Colorway *cw = st->cw;
+  Colorway mono;
+  const Colorway *cw = colorway_resolve(st->cw, &mono);
   const int minutes = st->now->tm_min;
 
   graphics_context_set_antialiased(ctx, true);
@@ -245,12 +272,17 @@ void dial_draw(GContext *ctx, GRect bounds, const DialState *st) {
   graphics_context_set_fill_color(ctx, hex(cw->dial));
   graphics_fill_rect(ctx, bounds, 0, GCornerNone);
 
+#if defined(PBL_COLOR)
+  // Guilloche is a mid tone against the dial. Black and white has none, so it
+  // is omitted rather than drawn as stripes.
   graphics_context_set_stroke_width(ctx, 1);
   graphics_context_set_stroke_color(ctx, hex(cw->guilloche));
   for (int r = L.guil_first; r > L.guil_step; r -= L.guil_step)
     stadium(ctx, r);
+#endif
 
   // Two passes a pixel apart; draw_round_rect ignores stroke width.
+  graphics_context_set_stroke_width(ctx, 1);
   graphics_context_set_stroke_color(ctx, hex(cw->caps_out));
   stadium(ctx, L.caps_out);
   stadium(ctx, L.caps_out - 1);
@@ -263,13 +295,13 @@ void dial_draw(GContext *ctx, GRect bounds, const DialState *st) {
   for (int m = 0; m <= 60; m++) {
     const bool major = (m % 5) == 0;
     graphics_context_set_stroke_color(ctx, hex(major ? cw->tick_major : cw->tick_minor));
-    graphics_context_set_stroke_width(ctx, major ? 3 : 1);
+    graphics_context_set_stroke_width(ctx, major ? L.tick_major_w : 1);
     graphics_draw_line(ctx, L.tick_in[m], L.tick_out[m]);
   }
 
   graphics_context_set_text_color(ctx, hex(cw->numeral));
   for (int i = 0; i < LABEL_COUNT; i++)
-    text_centered(ctx, LABELS[i].s, L.label_font, L.label[i], 44, 24);
+    text_centered(ctx, LABELS[i].s, L.label_font, L.label[i], 44, L.label_h);
 
   // Jump hour, in a countersunk port on the capsule's lower centre.
   char hour[4];
@@ -289,12 +321,14 @@ void dial_draw(GContext *ctx, GRect bounds, const DialState *st) {
   graphics_context_set_fill_color(ctx, hex(cw->disc));
   graphics_fill_circle(ctx, L.bot_c, L.ap_win);
   graphics_context_set_text_color(ctx, hex(cw->disc_text));
-  text_centered(ctx, hour, L.hour_font, L.bot_c, L.ap_win * 2 + 8, 28);
+  text_centered(ctx, hour, L.hour_font, L.bot_c, L.ap_win * 2 + 8, L.hour_h);
 
   draw_widget(ctx, st->left_text,
-              st->left_highlight ? hex(cw->hand) : hex(cw->info), L.left_slot, L.bot_w, 1);
+              st->left_highlight ? hex(cw->hand) : hex(cw->info),
+              L.left_slot, L.bot_w, L.slot_from);
   draw_widget(ctx, st->right_text,
-              st->right_highlight ? hex(cw->hand) : hex(cw->info), L.right_slot, L.bot_w, 1);
+              st->right_highlight ? hex(cw->hand) : hex(cw->info),
+              L.right_slot, L.bot_w, L.slot_from);
 
   if (!st->connected) {
     graphics_context_set_fill_color(ctx, hex(cw->info));
@@ -313,7 +347,7 @@ void dial_draw(GContext *ctx, GRect bounds, const DialState *st) {
   // top, as on the watch.
   const int32_t angle = minute_angle(minutes);
   graphics_context_set_stroke_color(ctx, hex(cw->hand));
-  graphics_context_set_stroke_width(ctx, 5);
+  graphics_context_set_stroke_width(ctx, L.hand_w);
   graphics_draw_line(ctx, polar(angle + TRIG_MAX_ANGLE / 2, L.tail),
                           polar(angle, L.hand));
   graphics_context_set_fill_color(ctx, hex(cw->hub));
@@ -321,5 +355,6 @@ void dial_draw(GContext *ctx, GRect bounds, const DialState *st) {
 
   // Drawn last: the hand sweeps over this slot and must not obscure it.
   draw_widget(ctx, st->top_text,
-              st->top_highlight ? hex(cw->hand) : hex(cw->info), L.top_slot, L.top_w, 1);
+              st->top_highlight ? hex(cw->hand) : hex(cw->info),
+              L.top_slot, L.top_w, L.slot_from);
 }
